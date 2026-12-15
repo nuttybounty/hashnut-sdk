@@ -3,6 +3,9 @@ package io.hashnut.model.request;
 import io.hashnut.model.response.CreateOrderResponse;
 
 import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
     private final String accessKeyId;
@@ -20,6 +23,8 @@ public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
     private final String extra;
     private final Long expireDuration;
     private final Integer payWebType;
+    private final String checkoutPage;
+    private final Map<String, String> pageParams;
 
     private CreateOrderRequest(Builder builder) {
         this.accessKeyId = builder.accessKeyId;
@@ -37,6 +42,10 @@ public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
         this.extra = builder.extra;
         this.expireDuration = builder.expireDuration;
         this.payWebType = builder.payWebType;
+        this.checkoutPage = builder.checkoutPage;
+        this.pageParams = builder.pageParams == null || builder.pageParams.isEmpty()
+                ? null
+                : Collections.unmodifiableMap(new LinkedHashMap<>(builder.pageParams));
     }
 
     public String getAccessKeyId() {
@@ -95,8 +104,20 @@ public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
         return expireDuration;
     }
 
+    /** @deprecated 已无意义，服务端（v4.0 与 v4.1）都会忽略，后续版本移除。 */
+    @Deprecated
     public Integer getPayWebType() {
         return payWebType;
+    }
+
+    /** v4.1：支付页代码，仅 {@code HashNutService#createOrderV41} 生效。 */
+    public String getCheckoutPage() {
+        return checkoutPage;
+    }
+
+    /** v4.1：模板展示参数，仅 {@code HashNutService#createOrderV41} 生效；未设置时为 null。 */
+    public Map<String, String> getPageParams() {
+        return pageParams;
     }
 
     @Override
@@ -130,6 +151,8 @@ public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
         private String extra;
         private Long expireDuration;
         private Integer payWebType;
+        private String checkoutPage;
+        private Map<String, String> pageParams;
 
         public Builder withAccessKeyId(String accessKeyId) {
             this.accessKeyId = accessKeyId;
@@ -206,8 +229,37 @@ public class CreateOrderRequest extends PostRequest<CreateOrderResponse> {
             return this;
         }
 
+        /** @deprecated 已无意义，服务端会忽略。 */
+        @Deprecated
         public Builder withPayWebType(Integer payWebType) {
             this.payWebType = payWebType;
+            return this;
+        }
+
+        /**
+         * v4.1：指定支付页代码（需用 {@code createOrderV41} 下单）。不传则用商户默认页面，再无则用 HashNut 内置页面；
+         * 代码不存在或已停用时服务端报错，不会回落到默认页面。
+         */
+        public Builder withCheckoutPage(String checkoutPage) {
+            this.checkoutPage = checkoutPage;
+            return this;
+        }
+
+        /**
+         * v4.1：模板展示参数（需用 {@code createOrderV41} 下单）。最多 20 个键，键名 ^[A-Za-z][A-Za-z0-9_]{0,31}$，
+         * 单个值不超过 512 字符，总长不超过 4KB。付款人能看到，不要放敏感信息。
+         */
+        public Builder withPageParams(Map<String, String> pageParams) {
+            this.pageParams = pageParams == null ? null : new LinkedHashMap<>(pageParams);
+            return this;
+        }
+
+        /** v4.1：追加一个模板展示参数，规则同 {@link #withPageParams(Map)}。 */
+        public Builder withPageParam(String key, String value) {
+            if (this.pageParams == null) {
+                this.pageParams = new LinkedHashMap<>();
+            }
+            this.pageParams.put(key, value);
             return this;
         }
 

@@ -30,6 +30,8 @@ public class HashNutOrder {
     private String receiptAddress;
     private String payUrl;
     private String callbackUrl;
+    /** v4.1 下单响应：订单绑定的支付页代码；为空表示 HashNut 内置页面 */
+    private String checkoutPage;
     private String errorCode;
     private String errorMsg;
     private Long expireTime;
@@ -250,6 +252,14 @@ public class HashNutOrder {
 
     public void setCallbackUrl(String callbackUrl) {
         this.callbackUrl = callbackUrl;
+    }
+
+    public String getCheckoutPage() {
+        return checkoutPage;
+    }
+
+    public void setCheckoutPage(String checkoutPage) {
+        this.checkoutPage = checkoutPage;
     }
 
     public String getErrorCode() {

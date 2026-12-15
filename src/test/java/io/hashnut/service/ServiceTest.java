@@ -55,6 +55,47 @@ public class ServiceTest {
     }
 
     @Test
+    public void createOrderBuildsPayUrlWhenBackendOmitsIt() throws HashNutException {
+        // 后端 v4 起不返回 payUrl，SDK 要自己拼出来
+        StubClient client = new StubClient(
+                "{\"code\":0,\"msg\":\"success\",\"data\":{\"payOrderId\":\"P001\",\"merchantOrderId\":\"M 001&x\",\"blockChain\":\"ETH\",\"accessSign\":\"A001\"}}",
+                "https://defi.hashnut.io/api/v4.0.0");
+        HashNutService service = new HashNutServiceImpl(client);
+
+        CreateOrderResponse response = service.createOrder(new CreateOrderRequest.Builder()
+                .withAccessKeyId("AK001")
+                .withMerchantOrderId("M 001&x")
+                .withBlockChain("ETH")
+                .withTokenSymbol("usdt")
+                .withAmount(new BigDecimal("0.05"))
+                .withSplitterAddress("0xSPLITTER")
+                .build());
+
+        // merchantOrderId 里的空格和 & 必须被编码，否则 URL 被拼坏
+        assertThat(response.getData().getPayUrl()).isEqualTo(
+                "https://defi.hashnut.io/pay?payOrderId=P001&merchantOrderId=M+001%26x"
+                        + "&accessSign=A001&blockChain=ETH&payApiVersion=4");
+    }
+
+    @Test
+    public void createOrderKeepsServerPayUrlAndSkipsWhenBaseUrlUnknown() throws HashNutException {
+        // 后端真返回了 payUrl 时以服务端为准
+        StubClient withServerUrl = new StubClient(
+                "{\"code\":0,\"msg\":\"success\",\"data\":{\"payOrderId\":\"P001\",\"payUrl\":\"https://server/pay?x=1\"}}",
+                "https://defi.hashnut.io/api/v4.0.0");
+        assertThat(new HashNutServiceImpl(withServerUrl)
+                .createOrder(new CreateOrderRequest.Builder().withAccessKeyId("AK").build())
+                .getData().getPayUrl()).isEqualTo("https://server/pay?x=1");
+
+        // 自定义 HashNutClient 没覆写 getBaseUrl 时（默认返回 null）跳过填充，不抛异常
+        StubClient noBaseUrl = new StubClient(
+                "{\"code\":0,\"msg\":\"success\",\"data\":{\"payOrderId\":\"P001\"}}");
+        assertThat(new HashNutServiceImpl(noBaseUrl)
+                .createOrder(new CreateOrderRequest.Builder().withAccessKeyId("AK").build())
+                .getData().getPayUrl()).isNull();
+    }
+
+    @Test
     public void queryAndConfirmUseAccessSignWithoutHeaderSignature() throws HashNutException {
         StubClient queryClient = new StubClient("{\"code\":0,\"msg\":\"success\",\"data\":{\"payOrderId\":\"P001\",\"merchantOrderId\":\"M001\",\"state\":3}}");
         HashNutService queryService = new HashNutServiceImpl(queryClient);
@@ -128,12 +169,24 @@ public class ServiceTest {
 
     private static final class StubClient implements HashNutClient {
         private final String responseBody;
+        private final String baseUrl;
         private String uri;
         private String body;
         private boolean needSign;
 
+        /** 不带 baseUrl：模拟没覆写 getBaseUrl() 的自定义实现，走接口的 default（返回 null）。 */
         private StubClient(String responseBody) {
+            this(responseBody, null);
+        }
+
+        private StubClient(String responseBody, String baseUrl) {
             this.responseBody = responseBody;
+            this.baseUrl = baseUrl;
+        }
+
+        @Override
+        public String getBaseUrl() {
+            return baseUrl;
         }
 
         @Override
